@@ -597,6 +597,54 @@ body.panel-open .panel-grab-tab {
   border: 1px solid #7f1d1d;
 }
 
+.legend-dot-subway {
+  background: linear-gradient(90deg, #0039a6 0 50%, #d82233 50% 100%);
+  border: 1px solid #111827;
+}
+
+.subway-popup {
+  width: max-content;
+  max-width: min(240px, calc(100vw - 72px));
+}
+
+.subway-popup-icons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 228px;
+  margin-bottom: 6px;
+}
+
+.subway-popup-icon,
+.subway-popup-icon-fallback {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+}
+
+.subway-popup-icon {
+  display: block;
+}
+
+.subway-popup-icon-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.subway-popup-stop-name {
+  font-size: 0.83rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
 .legend-dot-schools {
   background: #1d4ed8;
   border: 1px solid #1d4ed8;

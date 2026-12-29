@@ -8,7 +8,7 @@
 
   <!-- MapLibre GL JS from CDN (no build step needed) -->
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=wahi-worship-v1" />
+  <link rel="stylesheet" href="./style.css?v=wahi-subway-v1" />
 </head>
 
 <body>
@@ -125,6 +125,11 @@
             </span>
           </div>
         </div>
+        <label class="touch-row">
+          <input type="checkbox" id="toggleSubway" />
+          <span class="legend-dot legend-dot-subway" aria-hidden="true"></span>
+          <span>Subway Stops</span>
+        </label>
         <label class="touch-row">
           <input type="checkbox" id="toggleSchools" />
           <span class="legend-dot legend-dot-schools" aria-hidden="true"></span>
@@ -272,7 +277,7 @@
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="./main.js?v=wahi-worship-v1" defer></script>
+  <script src="./main.js?v=wahi-subway-v1" defer></script>
 </body>
 
 </html>

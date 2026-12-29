@@ -145,6 +145,7 @@ const DATA_PATHS = {
   stagingAreasCsv: "./processing/Staging-Areas.csv",
   schools: "./data/schools.geojson",
   worship: "./data/houses_of_worship.geojson",
+  subway: "./data/subway.geojson",
   bridges: "./data/bridges.geojson",
   zones: "./data/zones_processed.geojson",
   zonesReference: "./data/zones.geojson",
@@ -196,6 +197,7 @@ const SOURCE_IDS = {
   sightings: "sightings-source",
   schools: "schools-source",
   worship: "worship-source",
+  subway: "subway-source",
   bridges: "bridges-source",
   stagingAreas: "staging-areas-source",
   vulnerability: "vulnerability-source",
@@ -229,6 +231,9 @@ const LAYER_IDS = {
   sightingsInteraction: "confirmed-sightings-interaction",
   schools: "schools",
   worship: "houses-of-worship",
+  subwaySingle: "subway-single",
+  subwaySplit: "subway-split",
+  subwayHit: "subway-interaction",
   schoolsInteraction: "schools-interaction",
   bridgeLabels: "bridges-label",
   stagingAreas: "staging-areas",
@@ -337,6 +342,7 @@ async function loadAndPrepareData() {
     sightingsRaw,
     schoolsRaw,
     worshipRaw,
+    subwayRaw,
     bridgesRaw,
     stagingAreasRaw,
     vulnerabilityRaw,
@@ -350,6 +356,10 @@ async function loadAndPrepareData() {
     fetchGeoJson(DATA_PATHS.schools),
     fetchGeoJson(DATA_PATHS.worship).catch((error) => {
       console.warn("Could not load houses of worship:", error);
+      return { type: "FeatureCollection", features: [] };
+    }),
+    fetchGeoJson(DATA_PATHS.subway).catch((error) => {
+      console.warn("Could not load subway stops:", error);
       return { type: "FeatureCollection", features: [] };
     }),
     fetchGeoJson(DATA_PATHS.bridges),
@@ -406,6 +416,7 @@ async function loadAndPrepareData() {
     sightings,
     schools,
     worship: preprocessPointFeatureCollection(worshipRaw),
+    subway: prepareSubwayStops(subwayRaw),
     bridges,
     stagingAreas,
     vulnerability,
@@ -1985,6 +1996,7 @@ function setupLayerToggleUI() {
   const vulnerabilityToggle = document.getElementById("toggleVulnerability");
   const sightingsToggle = document.getElementById("toggleSightings");
   const schoolsToggle = document.getElementById("toggleSchools");
+  const subwayToggle = document.getElementById("toggleSubway");
   const worshipToggle = document.getElementById("toggleWorship");
   const bridgeLabelsToggle = document.getElementById("toggleBridgeLabels");
   const stagingAreasToggle = document.getElementById("toggleStagingAreas");
@@ -2052,6 +2064,7 @@ function setupLayerToggleUI() {
     vulnerabilityToggle,
     sightingsToggle,
     schoolsToggle,
+    subwayToggle,
     worshipToggle,
     bridgeLabelsToggle,
     stagingAreasToggle,
@@ -2626,6 +2639,7 @@ function installOverlaySourcesAndLayers() {
   });
 
   addStagingAreaLayerIfReady();
+  installSubwayLayers();
 
   // Keep basemap text labels above overlays without lifting non-label basemap layers
   // (e.g., buildings) above the zone polygons.
@@ -3253,6 +3267,9 @@ function applyLayerVisibilityFromToggles() {
   );
   setLayerVisibility([LAYER_IDS.schools, LAYER_IDS.schoolsInteraction], schoolsVisible);
   setLayerVisibility([LAYER_IDS.worship], document.getElementById("toggleWorship")?.checked ?? false);
+  const subwayVisible = document.getElementById("toggleSubway")?.checked ?? false;
+  setLayerVisibility([LAYER_IDS.subwaySingle, LAYER_IDS.subwaySplit, LAYER_IDS.subwayHit], subwayVisible);
+  if (!subwayVisible) closeSubwayPopups();
   setLayerVisibility([LAYER_IDS.bridgeLabels], bridgeLabelsVisible);
   setLayerVisibility([LAYER_IDS.stagingAreas], stagingAreasVisible);
 
@@ -3285,6 +3302,10 @@ function bindOverlayInteractions() {
   map.on("mousemove", LAYER_IDS.sightingsInteraction, onSightingsHover);
   map.on("mouseleave", LAYER_IDS.sightingsInteraction, onSightingsLeave);
   map.on("click", LAYER_IDS.sightingsInteraction, onSightingsClick);
+  map.on("click", LAYER_IDS.worship, onWorshipClick);
+  map.on("mousemove", LAYER_IDS.subwayHit, onSubwayHover);
+  map.on("mouseleave", LAYER_IDS.subwayHit, onSubwayLeave);
+  map.on("click", LAYER_IDS.subwayHit, onSubwayClick);
 
   if (map.getLayer(LAYER_IDS.schools)) {
     map.on("mousemove", LAYER_IDS.schools, onSchoolsHover);
@@ -3325,6 +3346,10 @@ function unbindOverlayInteractions() {
     ["mousemove", LAYER_IDS.sightingsInteraction, onSightingsHover],
     ["mouseleave", LAYER_IDS.sightingsInteraction, onSightingsLeave],
     ["click", LAYER_IDS.sightingsInteraction, onSightingsClick],
+    ["click", LAYER_IDS.worship, onWorshipClick],
+    ["mousemove", LAYER_IDS.subwayHit, onSubwayHover],
+    ["mouseleave", LAYER_IDS.subwayHit, onSubwayLeave],
+    ["click", LAYER_IDS.subwayHit, onSubwayClick],
     ["mousemove", LAYER_IDS.schools, onSchoolsHover],
     ["mouseleave", LAYER_IDS.schools, onSchoolsLeave],
     ["click", LAYER_IDS.schoolsInteraction, onSchoolsClick],
@@ -3408,6 +3433,7 @@ function getZoneFeatureAtPoint(point) {
 }
 
 function onZonesPointerMove(event) {
+  if (hasSubwayHit(event.point)) return;
   const feature = getZoneFeatureAtPoint(event.point);
   if (!feature) {
     onZonesLeave();
@@ -3422,6 +3448,10 @@ function onZonesPointerLeave() {
 }
 
 function onZonesMapClick(event) {
+  if (hasSubwayHit(event.point)) return;
+  const map = appState.map;
+  if (map?.getLayer(LAYER_IDS.worship) &&
+      map.queryRenderedFeatures(event.point, { layers: [LAYER_IDS.worship] }).length) return;
   const feature = getZoneFeatureAtPoint(event.point);
   if (!feature) return;
 
@@ -3537,8 +3567,10 @@ function onVulnerabilityClick(event) {
   // This keeps sightings/schools/staging popups usable while vulnerability
   // polygons are active.
   const pointPriorityLayers = [
+    LAYER_IDS.subwayHit,
     LAYER_IDS.sightingsInteraction,
     LAYER_IDS.schoolsInteraction,
+    LAYER_IDS.worship,
     LAYER_IDS.stagingAreas,
   ].filter((layerId) => map.getLayer(layerId));
 
@@ -3615,6 +3647,153 @@ function onSightingsLeave() {
   if (appState.sightingHoverPopup) appState.sightingHoverPopup.remove();
 }
 
+const SUBWAY_ROUTE_COLORS = {
+  A: "#0039a6", C: "#0039a6", E: "#0039a6",
+  B: "#eb6800", D: "#eb6800", F: "#eb6800", M: "#eb6800",
+  1: "#d82233", 2: "#d82233", 3: "#d82233",
+  4: "#009952", 5: "#009952", 6: "#009952",
+};
+
+function prepareSubwayStops(data) {
+  const complexes = new Map();
+  for (const [index, feature] of preprocessPointFeatureCollection(data).features.entries()) {
+    const p = feature.properties || {};
+    const key = p.complex_id ? `complex:${p.complex_id}` : `feature:${index}`;
+    if (!complexes.has(key)) complexes.set(key, { feature, routes: new Set() });
+    for (const route of String(p.daytime_routes ?? p.train ?? "").toUpperCase().split(/[\s,]+/).filter(Boolean)) {
+      complexes.get(key).routes.add(route);
+    }
+  }
+  return { type: "FeatureCollection", features: Array.from(complexes.values(), ({ feature, routes }) => {
+    const routeList = [...routes];
+    const [color = "#111827", color2 = ""] = [...new Set(routeList.map((route) => SUBWAY_ROUTE_COLORS[route]).filter(Boolean))];
+    return { ...feature, properties: { ...feature.properties, routes: routeList.join(" "),
+      SubwayColor: color, SubwayColor2: color2, HasColor2: Boolean(color2),
+      SplitIconId: `subway-split-${color}-${color2}` } };
+  }) };
+}
+
+function installSubwayLayers() {
+  const map = appState.map;
+  const source = SOURCE_IDS.subway;
+  addOrUpdateGeoJsonSource(source, appState.data.subway);
+  for (const { properties: p } of appState.data.subway.features) {
+    if (!p.HasColor2 || map.hasImage(p.SplitIconId)) continue;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 64;
+    const ctx = canvas.getContext("2d");
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(32, 32, 28, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = p.SubwayColor;
+    ctx.fillRect(0, 0, 32, 64);
+    ctx.fillStyle = p.SubwayColor2;
+    ctx.fillRect(32, 0, 32, 64);
+    ctx.restore();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    map.addImage(p.SplitIconId, ctx.getImageData(0, 0, 64, 64));
+  }
+  const visibility = document.getElementById("toggleSubway")?.checked ? "visible" : "none";
+  const before = LAYER_IDS.sightings;
+  addLayerIfMissing({ id: LAYER_IDS.subwaySingle, type: "circle", source, layout: { visibility },
+    filter: ["!", ["get", "HasColor2"]], paint: {
+      "circle-color": ["get", "SubwayColor"], "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 4, 14, 6, 18, 8],
+      "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.2, "circle-opacity": 0.98,
+    } }, before);
+  addLayerIfMissing({ id: LAYER_IDS.subwaySplit, type: "symbol", source, filter: ["==", ["get", "HasColor2"], true],
+    layout: { visibility, "icon-image": ["get", "SplitIconId"],
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 10, 0.15, 14, 0.22, 18, 0.3],
+      "icon-allow-overlap": true, "icon-ignore-placement": true,
+    } }, before);
+  addLayerIfMissing({ id: LAYER_IDS.subwayHit, type: "circle", source, layout: { visibility }, paint: {
+    "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 10, 14, 14, 18, 18],
+    "circle-opacity": 0, "circle-stroke-width": 0,
+  } }, before);
+}
+
+function hasSubwayHit(point) {
+  const map = appState.map;
+  return map?.getLayer(LAYER_IDS.subwayHit) && map.queryRenderedFeatures(point, { layers: [LAYER_IDS.subwayHit] }).length > 0;
+}
+
+function showSubwayPopup(event, closeButton) {
+  const feature = event.features?.[0];
+  if (!feature) return null;
+  const p = feature.properties || {};
+  const content = document.createElement("div");
+  content.className = "subway-popup";
+  const badges = document.createElement("div");
+  badges.className = "subway-popup-icons";
+  for (const route of String(p.routes || "").split(" ").filter(Boolean)) {
+    const fallback = document.createElement("span");
+    fallback.className = "subway-popup-icon-fallback";
+    fallback.style.backgroundColor = SUBWAY_ROUTE_COLORS[route] || "#111827";
+    fallback.textContent = route;
+    if (route === "3") { badges.append(fallback); continue; }
+    const icon = document.createElement("img");
+    icon.className = "subway-popup-icon";
+    icon.alt = `${route} train`;
+    icon.addEventListener("error", () => icon.replaceWith(fallback), { once: true });
+    icon.src = `./data/svg/${encodeURIComponent(route)}.svg`;
+    badges.append(icon);
+  }
+  const name = document.createElement("div");
+  name.className = "subway-popup-stop-name";
+  name.textContent = p.stop_name || "Subway Stop";
+  content.append(badges, name);
+  return new maplibregl.Popup({ closeButton, closeOnClick: closeButton, offset: 12, maxWidth: "none" })
+    .setLngLat(event.lngLat).setDOMContent(content).addTo(appState.map);
+}
+
+function onSubwayHover(event) {
+  if (window.matchMedia("(max-width: 1023px)").matches || appState.subwayClickPopup?.isOpen()) return;
+  closeZonePopups();
+  appState.map.getCanvas().style.cursor = "pointer";
+  appState.subwayHoverPopup?.remove();
+  appState.subwayHoverPopup = showSubwayPopup(event, false);
+}
+
+function onSubwayLeave() {
+  appState.map.getCanvas().style.cursor = "";
+  appState.subwayHoverPopup?.remove();
+}
+
+function closeSubwayPopups() {
+  appState.subwayHoverPopup?.remove();
+  appState.subwayClickPopup?.remove();
+}
+
+function onSubwayClick(event) {
+  closeZonePopups();
+  closeVulnerabilityPopups();
+  closeSubwayPopups();
+  appState.subwayClickPopup = showSubwayPopup(event, true);
+}
+
+function onWorshipClick(event) {
+  const map = appState.map;
+  const feature = event.features?.[0];
+  if (!map || !feature) return;
+
+  closeZonePopups();
+  closeVulnerabilityPopups();
+  closeSightingPopups();
+  closeStagingPopups();
+  closeSchoolsPopups();
+
+  const name = escapeHtml(String(feature.properties?.NAME || "House of Worship"));
+  const address = escapeHtml(String(feature.properties?.STREET || ""));
+
+  // Use the same popup slot as schools so existing point-popup cleanup applies.
+  appState.schoolClickPopup = new maplibregl.Popup({ offset: 12, maxWidth: "320px" })
+    .setLngLat(event.lngLat)
+    .setHTML(`<strong>${name}</strong>${address ? `<br>${address}` : ""}`)
+    .addTo(map);
+}
+
 function onSightingsClick(event) {
   const map = appState.map;
   const feature = event.features?.[0];
@@ -3626,6 +3805,7 @@ function onSightingsClick(event) {
   closeStagingPopups();
 
   const rows = Object.entries(feature.properties || {})
+    .filter(([key]) => key !== "zDateandTime")
     .map(
       ([key, value]) =>
         `<tr><th>${escapeHtml(key)}</th><td>${escapeHtml(String(value ?? ""))}</td></tr>`
@@ -3641,7 +3821,7 @@ function onSightingsClick(event) {
     maxWidth: "320px",
   })
     .setLngLat(event.lngLat)
-    .setHTML(`<table class="popup-table">${rows}</table>`)
+    .setHTML(`<strong>Confirmed Sighting</strong><table class="popup-table">${rows}</table>`)
     .addTo(map);
 }
 
