@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inwood/WaHi Walks</title>
+
+  <!-- MapLibre GL JS from CDN (no build step needed) -->
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css?v=wahi-worship-v1" />
+</head>
+
+<body>
+  <div id="app">
+    <!-- Control drawer/panel -->
+    <aside id="controlPanel" class="control-panel" aria-label="Map controls">
+      <header class="panel-header">
+        <h1>Inwood / WaHi Walks<br /><span class="panel-title-subtle">Map Legend</span></h1>
+        <button id="panelCloseBtn" class="panel-close-btn" type="button" aria-label="Close controls">✕</button>
+        <!-- <p>Map Controls</p> -->
+      </header>
+
+      <section class="panel-section">
+        <h2>Layers</h2>
+        <div class="touch-row" role="heading" aria-level="3">
+          <strong>Walk Zones</strong>
+        </div>
+        <div class="touch-subgroup" aria-label="Walk Zones sublayers">
+          <label class="touch-row touch-row-child">
+            <input type="checkbox" id="toggleZonesLabel" checked />
+            <span>Zone Number</span>
+          </label>
+          <label class="touch-row touch-row-child">
+            <input type="checkbox" id="toggleWeeklyWalkCounts" />
+            <span># of times walked in a week</span>
+          </label>
+          <div id="walkWeekControls" class="walk-week-controls" hidden>
+            <div class="walk-week-row">
+              <label for="walkWeekSelect" class="sr-only">Week selector</label>
+              <select id="walkWeekSelect" class="walk-week-select"></select>
+              <div class="walk-week-nav" aria-label="Week navigation">
+                <button id="walkWeekPrev" class="walk-week-nav-btn" type="button"
+                  aria-label="Previous date">&lt;</button>
+                <button id="walkWeekNext" class="walk-week-nav-btn" type="button" aria-label="Later date">&gt;</button>
+              </div>
+              <div class="walk-day-controls" aria-label="Weekday filters">
+                <label class="walk-day-option walk-day-option-all">
+                  <input type="checkbox" id="walkDayAll" checked />
+                  <span>All</span>
+                </label>
+                <label class="walk-day-option"><input type="checkbox" class="walk-day-checkbox" value="M"
+                    checked /><span>M</span></label>
+                <label class="walk-day-option"><input type="checkbox" class="walk-day-checkbox" value="T"
+                    checked /><span>T</span></label>
+                <label class="walk-day-option"><input type="checkbox" class="walk-day-checkbox" value="W"
+                    checked /><span>W</span></label>
+                <label class="walk-day-option"><input type="checkbox" class="walk-day-checkbox" value="Th"
+                    checked /><span>Th</span></label>
+                <label class="walk-day-option"><input type="checkbox" class="walk-day-checkbox" value="F"
+                    checked /><span>F</span></label>
+                <label class="walk-day-option"><input type="checkbox" class="walk-day-checkbox" value="Sa"
+                    checked /><span>Sa</span></label>
+                <label class="walk-day-option"><input type="checkbox" class="walk-day-checkbox" value="S"
+                    checked /><span>S</span></label>
+              </div>
+              <div class="walk-week-legend" aria-label="AM and PM legend">
+                <span class="walk-week-legend-item">
+                  <span class="walk-week-legend-count am">#</span>
+                  <img src="./data/svg/walk_AM.svg" alt="AM icon" />
+                  <span class="walk-week-legend-sep">:&nbsp;</span>
+                  <span class="walk-week-legend-period">AM walks</span>
+                </span>
+                <span class="walk-week-legend-item">
+                  <span class="walk-week-legend-count pm">#</span>
+                  <img src="./data/svg/walk_PM.svg" alt="PM icon" />
+                  <span class="walk-week-legend-sep">:&nbsp;</span>
+                  <span class="walk-week-legend-period">PM walks</span>
+                </span>
+                <span class="walk-week-legend-item walk-week-legend-item-zone-number">
+                  <span class="walk-week-legend-zone-number-circle">#</span>
+                  <span class="walk-week-legend-sep">:&nbsp;</span>
+                  <span class="walk-week-legend-period">Zone Number</span>
+                </span>
+              </div>
+            </div>
+          </div>
+          <label class="touch-row touch-row-child">
+            <input type="checkbox" id="toggleZones" checked />
+            <span>Zone Fill</span>
+          </label>
+          <label class="touch-row touch-row-child">
+            <input type="checkbox" id="toggleZonesOutline" />
+            <span>Zone Outline</span>
+          </label>
+        </div>
+        <div class="touch-row vulnerability-toggle-row">
+          <label class="vulnerability-toggle-label">
+            <input type="checkbox" id="toggleSightings" aria-describedby="sightingsUpdated" />
+            <span class="legend-dot legend-dot-sightings" aria-hidden="true"></span>
+            <span>Confirmed ICE Sightings</span>
+          </label>
+          <button id="sightingsInfoBtn" class="vulnerability-info-btn" type="button"
+            aria-label="About confirmed sightings data source" title="About confirmed sightings data source">
+            *
+          </button>
+        </div>
+        <div id="sightingsUpdated" class="legend-sightings-update" hidden></div>
+        <label class="touch-row staging-legend-parent">
+          <input type="checkbox" id="toggleStagingAreas" />
+          <span>Staging Areas</span>
+        </label>
+        <div id="stagingAreasLegendSubgroup" class="touch-subgroup staging-legend-subgroup"
+          aria-label="Staging Areas subitems" hidden>
+          <div class="touch-row touch-row-child legend-item-static staging-legend-inline-row">
+            <span class="staging-legend-inline-item">
+              <span class="legend-square legend-square-staging" aria-hidden="true"></span>
+              <span>Hypothetical</span>
+            </span>
+            <span class="staging-legend-inline-item">
+              <svg class="legend-triangle-icon" viewBox="0 0 11 11" aria-hidden="true" focusable="false">
+                <polygon points="5.5,0.8 10.2,10.2 0.8,10.2" fill="#dc2626" stroke="#7f1d1d" stroke-width="1" />
+              </svg>
+              <span>Confirmed</span>
+            </span>
+          </div>
+        </div>
+        <label class="touch-row">
+          <input type="checkbox" id="toggleSchools" />
+          <span class="legend-dot legend-dot-schools" aria-hidden="true"></span>
+          <span>Schools</span>
+        </label>
+        <label class="touch-row">
+          <input type="checkbox" id="toggleWorship" autocomplete="off" />
+          <span class="legend-dot legend-dot-worship" aria-hidden="true"></span>
+          <span>Houses of Worship</span>
+        </label>
+        <label class="touch-row">
+          <input type="checkbox" id="toggleBridgeLabels" />
+          <span class="legend-line legend-line-bridges" aria-hidden="true"></span>
+          <span>Bridge names</span>
+        </label>
+        <div class="touch-row vulnerability-toggle-row">
+          <label class="vulnerability-toggle-label">
+            <input type="checkbox" id="toggleVulnerability" />
+            <span>Vulnerability</span>
+          </label>
+          <button id="vulnerabilityInfoBtn" class="vulnerability-info-btn" type="button"
+            aria-label="About vulnerability index data and methodology"
+            title="About vulnerability index data and methodology">
+            *
+          </button>
+        </div>
+        <div id="vulnerabilityLegendSubgroup" class="touch-subgroup vulnerability-legend-compact"
+          aria-label="Vulnerability scale from low to high" hidden>
+          <div class="vulnerability-legend-row" aria-hidden="true">
+            <span class="vulnerability-segment vulnerability-segment-gradient"></span>
+          </div>
+          <div class="vulnerability-legend-label-row" aria-hidden="true">
+            <span class="vulnerability-legend-label-left">Low</span>
+            <span class="vulnerability-legend-label-right">High</span>
+          </div>
+          <div id="vulnerabilityLegendMeta" class="vulnerability-legend-meta" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <h2>Basemap</h2>
+        <label class="touch-row">
+          <input type="radio" name="basemap" value="streets" checked />
+          <span>Streets</span>
+        </label>
+        <label class="touch-row">
+          <input type="radio" name="basemap" value="satellite" />
+          <span>Satellite</span>
+        </label>
+      </section>
+
+      <section class="panel-section">
+        <h2>Search the map</h2>
+        <form id="searchForm" class="search-form">
+          <label for="searchInput" class="sr-only">Search addresses, cross-streets, school names and codes, or houses of worship</label>
+          <div class="search-row">
+            <input id="searchInput" type="text" placeholder="School, worship name, or address" autocomplete="off" required />
+            <button type="submit">Search</button>
+          </div>
+        </form>
+        <ul id="searchResults" class="search-results" aria-live="polite"></ul>
+        <p class="usage-note">
+          Address and cross-street searches use Nominatim (OpenStreetMap). Please avoid rapid repeated queries.
+        </p>
+      </section>
+    </aside>
+
+    <button id="panelGrabTab" class="panel-grab-tab" type="button" aria-controls="controlPanel" aria-expanded="false"
+      aria-label="Open controls panel">▶</button>
+
+    <!-- Fullscreen map container -->
+    <div id="map" aria-label="Interactive map"></div>
+
+    <div id="vulnerabilityInfoModal" class="legend-info-modal" hidden aria-hidden="true">
+      <div class="legend-info-backdrop" data-close-vulnerability-info></div>
+      <div class="legend-info-dialog" role="dialog" aria-modal="true" aria-labelledby="vulnerabilityInfoTitle">
+        <button id="vulnerabilityInfoCloseBtn" class="legend-info-close-btn" type="button"
+          aria-label="Close vulnerability information">
+          ✕
+        </button>
+        <h3 id="vulnerabilityInfoTitle">Vulnerability Index</h3>
+        <div class="legend-info-content">
+          <p>This layer shows the vulnerability of residents to immigration enforcement by census tract. The
+            vulnerability index was made with publically available ACS and DAC data. It was inspired by this <a
+              href="https://opportunity.lacounty.gov/wp-content/uploads/2026/02/LAEDCxDEO-Economic-Impacts-of-Federal-Immigration-Enforcement.pdf"
+              target="_blank" rel="noopener noreferrer">study</a>.</p>
+
+          <p>
+            <strong><a href="https://www.census.gov/newsroom/press-kits/2026/acs-5-year-estimates.html" target="_blank"
+                rel="noopener noreferrer">American Community Survey (ACS)</a>:</strong> 2020–2024 ACS 5-year census
+            tract
+            data joined to 2024 TIGER/Line census tract geometry for New York City. The fields
+            used were: noncitizen_pop (count of people who are not U.S. citizens) and
+            noncitizen_lep (count of non-citizens with limited English proficiency). These fields
+            are normalized by population and area (density).
+          </p>
+
+          <p>
+            <strong><a
+                href="https://data.ny.gov/Energy-Environment/Final-Disadvantaged-Communities-DAC-2023/2e6c-s6fp/about_data"
+                target="_blank" rel="noopener noreferrer">Disadvantaged Communities (DAC)</a>:</strong> 2023 NY State
+            data of environmentally
+            and socially disadvantaged areas based on the NY Climate Justice Working Group’s
+            criteria. Fields used were vulnerability_score (social vulnerability) and
+            lmi_poverty_federal (population below 100% of the federal poverty line).
+          </p>
+
+          <p>
+            ACS counts were normalized by population and area. All fields were weighted and then
+            combined to create a vulnerability index. Non-citizen fields received higher weights
+            than the DAC criteria.
+          </p>
+
+          <p><strong>Weights used:</strong></p>
+          <ul>
+            <li>noncitizen_pop: 0.10</li>
+            <li>noncitizen_per_km2: 0.10</li>
+            <li>noncitizen_pct_pop: 0.10</li>
+            <li>noncitizen_lep: 0.15</li>
+            <li>noncitizen_lep_per_km2: 0.15</li>
+            <li>noncitizen_lep_pct_pop: 0.10</li>
+            <li>DAC social vulnerability_score: 0.20</li>
+            <li>lmi_poverty_federal: 0.10</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div id="sightingsInfoModal" class="legend-info-modal" hidden aria-hidden="true">
+      <div class="legend-info-backdrop" data-close-sightings-info></div>
+      <div class="legend-info-dialog legend-info-dialog-sightings" role="dialog" aria-modal="true"
+        aria-label="Confirmed sightings data source">
+        <button id="sightingsInfoCloseBtn" class="legend-info-close-btn" type="button"
+          aria-label="Close sightings data information">
+          ✕
+        </button>
+        <div class="legend-info-content legend-info-content-sightings">
+          <p>
+            Confirmed sightings data from <a href="https://nycicebreaker.cargo.site/ice-sighting-map" target="_blank"
+              rel="noopener noreferrer">NYC IceBreaker</a>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="./main.js?v=wahi-worship-v1" defer></script>
+</body>
+
+</html>
