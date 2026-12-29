@@ -13,7 +13,6 @@ const MAPTILER_KEY = "";
 
 // Zone hover tooltip is disabled at/above this zoom.
 // Edit this value to control when hover popups stop showing.
-const ZONE_HOVER_MAX_ZOOM = 18;
 const INITIAL_MAP_CENTER = [-73.936, 40.843];
 const INITIAL_MAP_ZOOM = 12;
 // Hard navigation lock: do not pan/zoom out beyond 20 miles from NYC centroid.
@@ -250,7 +249,7 @@ const appState = {
   zonesDataMode: "raw",
   zonesBounds: null,
   allBounds: null,
-  zoneHoverPopup: null,
+  worshipHoverPopup: null,
   zoneClickPopup: null,
   sightingHoverPopup: null,
   sightingClickPopup: null,
@@ -3266,7 +3265,9 @@ function applyLayerVisibilityFromToggles() {
     sightingsVisible
   );
   setLayerVisibility([LAYER_IDS.schools, LAYER_IDS.schoolsInteraction], schoolsVisible);
-  setLayerVisibility([LAYER_IDS.worship], document.getElementById("toggleWorship")?.checked ?? false);
+  const worshipVisible = document.getElementById("toggleWorship")?.checked ?? false;
+  setLayerVisibility([LAYER_IDS.worship], worshipVisible);
+  if (!worshipVisible && appState.worshipHoverPopup?.isOpen()) onWorshipLeave();
   const subwayVisible = document.getElementById("toggleSubway")?.checked ?? false;
   setLayerVisibility([LAYER_IDS.subwaySingle, LAYER_IDS.subwaySplit, LAYER_IDS.subwayHit], subwayVisible);
   if (!subwayVisible) closeSubwayPopups();
@@ -3302,6 +3303,8 @@ function bindOverlayInteractions() {
   map.on("mousemove", LAYER_IDS.sightingsInteraction, onSightingsHover);
   map.on("mouseleave", LAYER_IDS.sightingsInteraction, onSightingsLeave);
   map.on("click", LAYER_IDS.sightingsInteraction, onSightingsClick);
+  map.on("mousemove", LAYER_IDS.worship, onWorshipHover);
+  map.on("mouseleave", LAYER_IDS.worship, onWorshipLeave);
   map.on("click", LAYER_IDS.worship, onWorshipClick);
   map.on("mousemove", LAYER_IDS.subwayHit, onSubwayHover);
   map.on("mouseleave", LAYER_IDS.subwayHit, onSubwayLeave);
@@ -3330,6 +3333,7 @@ function bindOverlayInteractions() {
 function unbindOverlayInteractions() {
   const map = appState.map;
   if (!map) return;
+  if (appState.worshipHoverPopup?.isOpen()) onWorshipLeave();
 
   if (appState.activeZonesInteractionEnabled) {
     try {
@@ -3346,6 +3350,8 @@ function unbindOverlayInteractions() {
     ["mousemove", LAYER_IDS.sightingsInteraction, onSightingsHover],
     ["mouseleave", LAYER_IDS.sightingsInteraction, onSightingsLeave],
     ["click", LAYER_IDS.sightingsInteraction, onSightingsClick],
+    ["mousemove", LAYER_IDS.worship, onWorshipHover],
+    ["mouseleave", LAYER_IDS.worship, onWorshipLeave],
     ["click", LAYER_IDS.worship, onWorshipClick],
     ["mousemove", LAYER_IDS.subwayHit, onSubwayHover],
     ["mouseleave", LAYER_IDS.subwayHit, onSubwayLeave],
@@ -3463,8 +3469,6 @@ function onZonesHover(event) {
   const feature = event.features?.[0];
   if (!map || !feature) return;
 
-  const isMobile = window.matchMedia("(max-width: 1023px)").matches;
-
   if (appState.hoveredZoneFeatureId !== null && appState.hoveredZoneFeatureId !== feature.id) {
     map.setFeatureState(
       { source: SOURCE_IDS.zones, id: appState.hoveredZoneFeatureId },
@@ -3477,41 +3481,6 @@ function onZonesHover(event) {
     map.setFeatureState({ source: SOURCE_IDS.zones, id: feature.id }, { hover: true });
   }
 
-  if (hasActivePointPopup()) {
-    if (appState.zoneHoverPopup) appState.zoneHoverPopup.remove();
-    map.getCanvas().style.cursor = "";
-    return;
-  }
-
-  // Mobile: disable hover popups (click popup still works).
-  if (isMobile) {
-    if (appState.zoneHoverPopup) appState.zoneHoverPopup.remove();
-    return;
-  }
-
-  if (map.getZoom() >= ZONE_HOVER_MAX_ZOOM) {
-    if (appState.zoneHoverPopup) appState.zoneHoverPopup.remove();
-    map.getCanvas().style.cursor = "";
-    return;
-  }
-
-  map.getCanvas().style.cursor = "pointer";
-
-  const zoneId = String(feature.properties?.Zone_ID ?? "").trim();
-  const zoneTitle = zoneId ? `Zone ${zoneId}` : "Zone";
-  const html = `<span class="zone-name-popup-title">${escapeHtml(zoneTitle)}</span>`;
-
-  if (!appState.zoneHoverPopup) {
-    appState.zoneHoverPopup = new maplibregl.Popup({
-      className: "zone-name-popup-hover",
-      closeButton: false,
-      closeOnClick: false,
-      offset: 12,
-      maxWidth: "320px",
-    });
-  }
-
-  appState.zoneHoverPopup.setLngLat(event.lngLat).setHTML(html).addTo(map);
 }
 
 function onZonesLeave() {
@@ -3526,9 +3495,6 @@ function onZonesLeave() {
     appState.hoveredZoneFeatureId = null;
   }
 
-  map.getCanvas().style.cursor = "";
-
-  if (appState.zoneHoverPopup) appState.zoneHoverPopup.remove();
 }
 
 function onZonesClick(event) {
@@ -3773,6 +3739,34 @@ function onSubwayClick(event) {
   appState.subwayClickPopup = showSubwayPopup(event, true);
 }
 
+function onWorshipHover(event) {
+  const map = appState.map;
+  const name = String(event.features?.[0]?.properties?.NAME ?? "").trim();
+  if (!map || !name || window.matchMedia("(max-width: 1023px)").matches ||
+      appState.schoolClickPopup?.isOpen()) {
+    if (appState.worshipHoverPopup?.isOpen()) onWorshipLeave();
+    return;
+  }
+
+  map.getCanvas().style.cursor = "pointer";
+  if (!appState.worshipHoverPopup) {
+    appState.worshipHoverPopup = new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      focusAfterOpen: false,
+      offset: 12,
+      maxWidth: "320px",
+    });
+  }
+  appState.worshipHoverPopup.setLngLat(event.lngLat)
+    .setHTML(`<p class="popup-tooltip">${escapeHtml(name)}</p>`).addTo(map);
+}
+
+function onWorshipLeave() {
+  if (appState.map) appState.map.getCanvas().style.cursor = "";
+  appState.worshipHoverPopup?.remove();
+}
+
 function onWorshipClick(event) {
   const map = appState.map;
   const feature = event.features?.[0];
@@ -3784,13 +3778,17 @@ function onWorshipClick(event) {
   closeStagingPopups();
   closeSchoolsPopups();
 
-  const name = escapeHtml(String(feature.properties?.NAME || "House of Worship"));
-  const address = escapeHtml(String(feature.properties?.STREET || ""));
+  // Match the Bronx popup fields without exposing Wahi's extra source metadata.
+  appState.worshipHoverPopup?.remove();
+  const properties = feature.properties || {};
+  const rows = ["NAME", "STREET", "ZIP", "FID", "AFFILIATIO", "X", "Y"]
+    .map((field) => `<tr><th>${escapeHtml(field)}</th><td>${escapeHtml(String(properties[field] ?? ""))}</td></tr>`)
+    .join("");
 
   // Use the same popup slot as schools so existing point-popup cleanup applies.
   appState.schoolClickPopup = new maplibregl.Popup({ offset: 12, maxWidth: "320px" })
-    .setLngLat(event.lngLat)
-    .setHTML(`<strong>${name}</strong>${address ? `<br>${address}` : ""}`)
+    .setLngLat(feature.geometry.coordinates)
+    .setHTML(`<table class="popup-table">${rows}</table>`)
     .addTo(map);
 }
 
@@ -4770,7 +4768,6 @@ function buildVulnerabilityPopupHtml(properties) {
 }
 
 function closeZonePopups() {
-  if (appState.zoneHoverPopup) appState.zoneHoverPopup.remove();
   if (appState.zoneClickPopup) appState.zoneClickPopup.remove();
 }
 
