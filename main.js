@@ -4007,6 +4007,7 @@ function searchMapLayers(query, data) {
   const layers = [
     [data?.schools, "School", "School Name", "Address", ["Location Code", "Building Code"], "toggleSchools"],
     [data?.worship, "House of Worship", "NAME", "STREET", [], "toggleWorship"],
+    [data?.subway, "Subway Station", "stop_name", "routes", [], "toggleSubway"],
   ];
   for (const [layer, type, nameField, addressField, codes, toggleId] of layers) {
     for (const { properties: p = {}, geometry } of layer?.features || []) {
@@ -4036,7 +4037,7 @@ function setupSearchUI() {
 
     const query = input.value.trim();
     if (!query) {
-      renderSearchResults([], "Enter an address, cross-streets, a school name or code, or a house of worship.");
+      renderSearchResults([], "Enter an address, cross-streets, a school name or code, a house of worship, or a subway station.");
       return;
     }
 
